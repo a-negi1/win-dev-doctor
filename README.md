@@ -724,3 +724,5 @@ wdd report --bundle diag.zip     # Redacted diagnostic zip (HTML, MD, checks.jso
 ```
 
 > **Happy New Year 2027!** Huge thank you to all **60 contributors** who pushed 275+ commits, 250+ merged PRs, and built **188+ checks** in December 2026.
+
+If `win-dev-doctor` saved you time, a ⭐ on GitHub helps other Windows developers discover it.
