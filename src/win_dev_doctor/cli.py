@@ -51,6 +51,7 @@ from win_dev_doctor.checks.ports import (
 from win_dev_doctor.command_output import decode_command_output
 from win_dev_doctor.docker_ports import DockerBinding, containers_for_port, list_docker_bindings
 from win_dev_doctor.fixer import apply_fixes, list_backups, restore_backup, rollback_last_fix
+from win_dev_doctor.health_score import compute_health_score, detect_ai_tools, top_quick_wins
 from win_dev_doctor.mcp_setup import (
     CLIENTS,
     configure_client,
@@ -705,8 +706,18 @@ def check(
         float | None,
         typer.Option("--interval", "-i", help="Seconds between --watch retries (0.2 to 3600, default 5)."),
     ] = None,
+    min_score: Annotated[
+        int | None,
+        typer.Option("--min-score", help="Exit with code 1 if Health Score (0-100) is below this value."),
+    ] = None,
+    new_year: Annotated[
+        bool,
+        typer.Option("--new-year", help="Display a festive New Year 2027 banner (Rich table mode only)."),
+    ] = False,
 ) -> None:
     """Run all Windows developer health checks."""
+    if min_score is not None and not 0 <= min_score <= 100:
+        raise typer.BadParameter("Use a score from 0 to 100.", param_hint="--min-score")
     if interval is not None:
         if not watch:
             raise typer.BadParameter("Requires --watch.", param_hint="--interval")
@@ -823,16 +834,18 @@ def check(
     save_check_snapshot(results)
     counts = {s: sum(1 for r in results if r.status == s) for s in Status}
     failed = any(counts[status] for status in failures)
+    health = compute_health_score(results)
+    below_min_score = min_score is not None and health.score < min_score
 
     if format_mode == "sarif":
         typer.echo(render_sarif_report(results, location=location))
-        if strict and failed:
+        if (strict and failed) or below_min_score:
             raise typer.Exit(code=1)
         return
 
     if format_mode == "junit":
         typer.echo(render_junit_report(results, timings_ms))
-        if strict and failed:
+        if (strict and failed) or below_min_score:
             raise typer.Exit(code=1)
         return
 
@@ -842,7 +855,7 @@ def check(
         # can safely be encoded as HTML character references.
         rendered = render_html_report(results).encode("ascii", "xmlcharrefreplace").decode("ascii")
         typer.echo(rendered)
-        if strict and failed:
+        if (strict and failed) or below_min_score:
             raise typer.Exit(code=1)
         return
 
@@ -866,7 +879,7 @@ def check(
             )
         if markdown:
             typer.echo(text)
-        if strict and failed:
+        if (strict and failed) or below_min_score:
             raise typer.Exit(code=1)
         return
 
@@ -878,10 +891,11 @@ def check(
                 item["duration_ms"] = ms
             payload.append(item)
         output.print_json(json.dumps(payload, indent=2))
-        if strict and failed:
+        if (strict and failed) or below_min_score:
             raise typer.Exit(code=1)
         return
 
+    score_color = "green" if health.score >= 80 else ("yellow" if health.score >= 60 else "red")
     summary_line = (
         f"Summary: [green]{counts[Status.OK]} ok[/green], "
         f"[cyan]{counts[Status.INFO]} info[/cyan], "
@@ -890,11 +904,24 @@ def check(
     )
     if summary_only:
         output.print(summary_line)
-        if failed:
+        if failed or below_min_score:
             raise typer.Exit(code=1)
         return
+    summary_line = (
+        f"{summary_line} | Score: [{score_color}]{health.score}/100 ({health.grade})[/{score_color}]"
+    )
 
     use_ascii = plain or ascii_mode
+    if new_year and not use_ascii:
+        output.print(
+            Panel(
+                "[bold cyan]*  .  *  Happy New Year 2027!  *  .  *[/bold cyan]\n"
+                "[green]Thank you to all 60 contributors who built win-dev-doctor in December 2026.[/green]",
+                title=f"win-dev-doctor v{__version__} · New Year Edition",
+                box=box.DOUBLE,
+                border_style="bright_cyan",
+            )
+        )
     badges = ASCII_STATUS_BADGE if use_ascii else STATUS_BADGE
     fmt_text = _to_ascii if ascii_mode else (lambda s: s)
     table = Table(
@@ -944,7 +971,7 @@ def check(
 
     output.print(f"\n{summary_line}")
 
-    if failed:
+    if failed or below_min_score:
         raise typer.Exit(code=1)
 
 
@@ -2670,6 +2697,83 @@ def profile_import(
     out.print(
         f"[green]Imported profile to {output}[/green] "
         f"({checks_count} checks, {len(loaded.tool_versions)} tool versions)"
+    )
+
+
+@app.command("wrapped")
+def wrapped(
+    quick: Annotated[
+        bool,
+        typer.Option("--quick", help="Skip slow network/VM checks."),
+    ] = True,
+    json_out: Annotated[
+        bool,
+        typer.Option("--json", help="Emit the wrapped summary card as JSON."),
+    ] = False,
+    ascii_mode: Annotated[
+        bool,
+        typer.Option("--ascii", help="Use plain ASCII borders and text."),
+    ] = False,
+    no_color: NoColorOption = False,
+) -> None:
+    """Display a shareable dev environment summary card (score, AI tools, cache, quick wins)."""
+    out = _command_console(no_color or ascii_mode)
+    checks = discover_checks()
+    if quick:
+        checks = [chk for chk in checks if not is_slow_check(chk)]
+    results = [chk.run() for chk in checks]
+    health = compute_health_score(results)
+    ai_tools = detect_ai_tools(results)
+    caches = scan_caches()
+    reclaimable_bytes = sum(entry.size_bytes for entry in caches)
+    quick_wins = top_quick_wins(results, limit=3)
+
+    if json_out:
+        payload = {
+            "version": __version__,
+            "health": health.to_dict(),
+            "checks_run": len(results),
+            "ai_tools": ai_tools,
+            "reclaimable_bytes": reclaimable_bytes,
+            "reclaimable_human": format_bytes(reclaimable_bytes),
+            "top_quick_wins": [
+                {
+                    "id": res.check_id,
+                    "name": res.name,
+                    "status": res.status.value,
+                    "summary": res.summary,
+                    "fix_hint": res.fix_hint,
+                }
+                for res in quick_wins
+            ],
+        }
+        out.print_json(json.dumps(payload, indent=2))
+        return
+
+    fmt_text = _to_ascii if ascii_mode else (lambda s: s)
+    score_color = "green" if health.score >= 80 else ("yellow" if health.score >= 60 else "red")
+    lines = [
+        f"[bold]Health Score:[/bold] [{score_color}]{health.score}/100 ({health.grade})[/{score_color}]",
+        f"[bold]Checks:[/bold] {health.ok} ok, {health.info} info, {health.warn} warn, {health.fail} fail",
+        f"[bold]AI Tools:[/bold] {', '.join(fmt_text(t) for t in ai_tools) if ai_tools else 'none detected'}",
+        f"[bold]Reclaimable Cache:[/bold] {format_bytes(reclaimable_bytes)}",
+    ]
+    if quick_wins:
+        lines.append("")
+        lines.append("[bold]Top Quick Wins:[/bold]")
+        for idx, res in enumerate(quick_wins, start=1):
+            hint = f" -> {fmt_text(res.fix_hint)}" if res.fix_hint else ""
+            lines.append(f"  {idx}. [{res.status.value.upper()}] {fmt_text(res.name)}{hint}")
+    lines.append("")
+    lines.append("[dim]win-dev-doctor 2026 Wrapped · Happy New Year 2027 · 60 contributors[/dim]")
+
+    out.print(
+        Panel(
+            "\n".join(lines),
+            title=f"win-dev-doctor v{__version__} · Wrapped",
+            box=box.ASCII if ascii_mode else box.DOUBLE,
+            border_style="bright_cyan",
+        )
     )
 
 

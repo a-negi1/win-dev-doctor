@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import quote
 
 from win_dev_doctor import __version__
+from win_dev_doctor.health_score import compute_health_score
 from win_dev_doctor.models import CheckResult, Status
 
 _TOKEN_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -217,6 +218,7 @@ def render_html_report(results: list[CheckResult], *, redact: bool = True) -> st
     os_info = html.escape(_clean(platform.platform(), username, redact=redact))
     py_info = html.escape(platform.python_version())
     ver = html.escape(__version__)
+    hs = compute_health_score(results)
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -310,7 +312,10 @@ def render_html_report(results: list[CheckResult], *, redact: bool = True) -> st
     <header>
       <div>
         <h1>win-dev-<span>doctor</span> report</h1>
-        <div class="meta">v{ver} &middot; {os_info} &middot; Python {py_info}</div>
+        <div class="meta">
+          v{ver} &middot; {os_info} &middot; Python {py_info} &middot;
+          Health Score {hs.score}/100 ({hs.grade})
+        </div>
       </div>
       <button type="button" id="theme-toggle" aria-pressed="false" hidden>Light mode</button>
     </header>
@@ -349,6 +354,14 @@ def export_diagnostic_bundle(
     path_json = _clean(json.dumps(path_data, indent=2), username, redact=redact)
     md_text = render_markdown_report(results, redact=redact)
     html_text = render_html_report(results, redact=redact)
+    hs = compute_health_score(results)
+    system_data = {
+        "wdd_version": __version__,
+        "os": _clean(platform.platform(), username, redact=redact),
+        "python": platform.python_version(),
+        "health_score": hs.to_dict(),
+    }
+    system_json = _clean(json.dumps(system_data, indent=2), username, redact=redact)
 
     output_zip.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -356,4 +369,5 @@ def export_diagnostic_bundle(
         zf.writestr("report.md", md_text)
         zf.writestr("checks.json", checks_json)
         zf.writestr("path.json", path_json)
+        zf.writestr("system.json", system_json)
     return output_zip

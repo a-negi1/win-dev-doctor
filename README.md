@@ -712,3 +712,15 @@ wdd fix --defender --yes         # Add the exclusions (needs an elevated termina
 ```
 
 Without administrator rights, `wdd` never changes anything: it prints the exact command to paste into an elevated PowerShell.
+
+### Health Score, `wdd wrapped` & New Year 2027
+
+```powershell
+wdd wrapped                      # Shareable summary card: score, AI tools, cache size, top 3 quick wins
+wdd wrapped --json               # Machine-readable wrapped summary
+wdd check --min-score 80         # Fail with exit code 1 when Health Score drops below 80
+wdd check --new-year             # Optional festive New Year 2027 banner (Rich table mode only)
+wdd report --bundle diag.zip     # Redacted diagnostic zip (HTML, MD, checks.json, path.json, system.json)
+```
+
+> **Happy New Year 2027!** Huge thank you to all **60 contributors** who pushed 275+ commits, 250+ merged PRs, and built **188+ checks** in December 2026.

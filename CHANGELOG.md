@@ -4,6 +4,28 @@ All notable changes to `win-dev-doctor` are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31 (New Year Edition)
+
+### Added
+- **`wdd wrapped` command:** shareable dev environment summary card (and `--json` mode) showing overall **Health Score (0–100)**, letter grade (`A+`–`F`), detected AI tools (`claude`, `codex`, `cursor`, `gemini`, `aider`, `opencode-goose`, `ollama`, `lm_studio`, `local_llm`, `gh-copilot`, `huggingface`), reclaimable cache size, and top 3 quick wins.
+- **Health Score & `--min-score <N>` gate:** aggregate 0–100 score (`OK=1.0`, `WARN=0.5`, `FAIL=0.0`, `INFO` excluded) shown in `wdd check` summary, `--format html` reports, `wdd report --bundle` `system.json`, and enforced via `--min-score` across every output format.
+- **`wdd check --new-year`:** optional festive New Year 2027 banner in Rich table mode (strictly skipped for `--json`, `--plain`, `--ascii`, `--summary-only`, and non-table `--format` modes).
+- **Bundle metadata (`system.json`):** `wdd report --bundle` now includes a redacted `system.json` alongside `report.html`, `report.md`, `checks.json`, and `path.json`.
+- **13+ New Diagnostics (merged since `v1.2.0`):**
+  - **AI & GPU:** `aider` (`#713`), `opencode-goose` (`#714`), `cursor` (`#715`), `gemini` (`#710`), `huggingface` (`#712`), `cuda` / NVIDIA GPU (`#711`), and Windows GPU drivers / local AI runtimes (`#719`).
+  - **Security & Hygiene:** `.env` / shell profile secret leak detector (`#649`, `#717`), missing SSH signing key check in `git-signing` (`#716`), `git-editor` (`#703`), `python-utf8` (`#704`), `node-options` (`#705`), `uv` global tools dir on `PATH` (`#701`), and `<2 GB` package cache free space warning (`#708`).
+- **CLI & Workflows:**
+  - `wdd setup --doctor` to validate existing MCP client configs (`#648`, `#718`).
+  - Unified `wdd check --format json|markdown|plain` (`#709`).
+  - `wdd clean --category` filter (`#707`).
+  - `wdd list --json` with resolved tags (`#700`).
+  - Deterministic numeric sorting for `wdd ports --json` (`#706`).
+  - Compact PR quick-reference checklist in `CONTRIBUTING.md` (`#699`) and combined case/trailing-backslash `PATH` duplicate test (`#702`).
+
+### Contributors
+Thank you to everyone who built `win-dev-doctor` in December 2026 (**60 contributors** on GitHub):
+`@reillywalter`, `@Aaditya1305`, `@ProstoAndriuha`, `@ktwu1997`, `@FranklinNexus`, `@Alkhanizi-hashem`, `@200msEthan`, `@Yaswanth-15`, `@hedigrrr1`, `@NginxL`, `@adhirajdevtiwari`, `@tahaakkbar`, `@ryzetv7505`, `@Yash200531`, `@Mugunth007`, `@harsha6107`, `@rithuvarshini008`, `@khoipn21`, `@friedman-max`, `@devashish10079`, `@Aadithya-kl`, `@omarelshamy25x`, `@ocakciomursel-pixel`, `@jinshanshan1237`, `@Daronely`, `@amulyapalani`, `@ywxy12138`, `@tapiwamakandigona`, `@SuNeK9`, `@Priyanshu8959`, `@prathameshsawant6636`, `@mahdi-taghi`, `@Turbo-Light`, `@laylatechie`, `@kalongol`, `@mir-ashiq`, `@AbuzaidXA`, `@s1reyash`, `@sinatriohappy`, `@tirth-shah17`, `@adarshdesigner-in`, `@goooseby`, `@janya-mahesh`, `@maxlongartist`, `@zaytrillinaudio`, `@qorud02`, `@KiranSinha872`, `@techkayacodes`, `@chenxiaokeng666-prog`, `@EvenFuzzball70`, `@AndresBarriosProgramacion26`, `@Christiansada`, `@gardemia-desing`, `@anushkasingh-commits`, `@Abdulrehman1978`, `@A3GlS`.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
