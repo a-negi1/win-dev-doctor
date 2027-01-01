@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from typer.testing import CliRunner
 
@@ -9,6 +11,7 @@ from win_dev_doctor import cli
 from win_dev_doctor.models import BaseCheck, CheckResult, Status
 
 runner = CliRunner()
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 class StubCheck(BaseCheck):
@@ -79,4 +82,5 @@ def test_fix_preview_rejects_invalid_options(monkeypatch, options, message) -> N
     result = runner.invoke(cli.app, ["fix", "--all", *options])
 
     assert result.exit_code == 2, result.output
-    assert message in " ".join(result.output.split())
+    plain = " ".join(_ANSI_RE.sub("", result.output).split())
+    assert message in plain
